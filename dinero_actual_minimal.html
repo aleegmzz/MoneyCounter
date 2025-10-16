@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dinero actual — Minimal</title>
+  <style>
+    :root{ --bg:#000; --fg:#fff; --muted: rgba(255,255,255,0.12); --accent: rgba(255,255,255,0.06);}    
+    html,body{height:100%;}
+    body{
+      margin:0;
+      background:var(--bg);
+      color:var(--fg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      display:grid;
+      place-items:center;
+    }
+
+    .card{
+      padding:28px 36px;
+      border-radius:12px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+      display:flex;
+      gap:18px;
+      align-items:baseline;
+      min-width:320px;
+      max-width:760px;
+    }
+
+    label{
+      font-size:20px;
+      letter-spacing:0.02em;
+      color:var(--fg);
+      opacity:0.95;
+      user-select:none;
+    }
+
+    .amount{
+      font-weight:700;
+      font-size:44px;
+      line-height:1;
+      outline:none;
+      min-width:140px;
+      text-align:right;
+      caret-color: #ffffff;
+      transition: transform 240ms ease, opacity 240ms ease;
+      transform-origin: center;
+      -webkit-user-modify: read-write-plaintext-only;
+    }
+
+    .amount[contenteditable="true"]:focus{
+      box-shadow: 0 0 0 4px rgba(255,255,255,0.03) inset;
+      border-radius:6px;
+    }
+
+    .pulse{ transform: scale(1.03); opacity:0.98; }
+
+    .help{ font-size:12px; color:var(--muted); margin-top:8px; }
+
+    @media (max-width:420px){
+      .card{ padding:18px 20px; }
+      label{ font-size:16px; }
+      .amount{ font-size:34px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-label="Panel de Dinero Actual">
+    <div>
+      <label for="money">Dinero actual:</label>
+      <div class="help">Edita la cifra y pulsa fuera para confirmar (o Enter)</div>
+    </div>
+
+    <div id="money" class="amount" contenteditable="true" role="textbox" aria-live="polite" aria-label="Cantidad editable">0,00 €</div>
+  </main>
+
+  <script>
+    (function(){
+      const el = document.getElementById('money');
+      let current = 0;
+      let animFrame = null;
+      const fmt = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      function animateValue(from, to, dur = 700){
+        cancelAnimationFrame(animFrame);
+        const start = performance.now();
+        function step(now){
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const value = from + (to - from) * eased;
+          render(value);
+          if(t < 1){
+            animFrame = requestAnimationFrame(step);
+          } else {
+            current = to;
+            render(current);
+          }
+        }
+        animFrame = requestAnimationFrame(step);
+        el.classList.add('pulse');
+        clearTimeout(el._pulseTO);
+        el._pulseTO = setTimeout(()=> el.classList.remove('pulse'), 260);
+      }
+
+      function render(value){
+        const rounded = Math.round(value * 100) / 100;
+        el.textContent = fmt.format(rounded);
+      }
+
+      function parseInputText(text){
+        const cleaned = text.replace(/[^0-9,\.\-]/g, '').trim();
+        if(cleaned === '') return NaN;
+        let normalized = cleaned;
+        const hasComma = /,/.test(cleaned);
+        const hasPoint = /\./.test(cleaned);
+        if(hasComma && !hasPoint){
+          normalized = cleaned.replace(/\./g, '').replace(/,/g, '.');
+        } else if(hasPoint && !hasComma){
+          normalized = cleaned.replace(/\./g, '.');
+        } else if(hasPoint && hasComma){
+          normalized = cleaned.replace(/\./g, '').replace(/,/g, '.');
+        }
+        const n = parseFloat(normalized);
+        return Number.isFinite(n) ? n : NaN;
+      }
+
+      function commitEdit(){
+        const raw = el.textContent || '';
+        const parsed = parseInputText(raw);
+        if(Number.isFinite(parsed)){
+          animateValue(current, parsed, 600);
+        } else {
+          render(current);
+        }
+      }
+
+      el.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          el.blur();
+        }
+      });
+      el.addEventListener('blur', commitEdit);
+      el.addEventListener('paste', (ev)=>{ setTimeout(()=>{ commitEdit(); }, 30); });
+      render(current);
+      window.setDinero = function(newVal){
+        const n = Number(newVal);
+        if(!Number.isFinite(n)) return false;
+        animateValue(current, n, 600);
+        return true;
+      };
+    })();
+  </script>
+</body>
+</html>
